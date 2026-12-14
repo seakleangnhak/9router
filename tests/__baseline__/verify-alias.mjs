@@ -30,6 +30,9 @@ const ALIAS_TOKENS = [
   "mm","minimax-code","mmg","minimax-code-global",
   "nous","nous-portal","nous-research","ns",
   "rc","runcrate",
+  "odg","opendesign","opendesign-go","dr","relay","deeprelay",
+  "qc","qctp","qwencloud","qwen-cloud",
+  "gaip","google-ai-plan",
 ];
 
 // Sort idToAlias by key — runtime accesses by key, order is irrelevant (content-based)

@@ -20,8 +20,11 @@ import {
   refreshWindsurfToken,
   refreshMiniMaxCodeToken,
   refreshNousToken,
+  refreshOpencodeToken,
+  refreshChatgptToken,
   classifyOAuthRefreshError,
 } from "./tokenRefresh/providers.js";
+import { refreshGoogleAiPlanToken } from "./googleAiPlanAuth.js";
 
 // Re-export all provider refresh functions (preserves public API for all consumers)
 export {
@@ -42,6 +45,8 @@ export {
   refreshWindsurfToken,
   refreshMiniMaxCodeToken,
   refreshNousToken,
+  refreshOpencodeToken,
+  refreshChatgptToken,
   classifyOAuthRefreshError,
 };
 
@@ -140,8 +145,11 @@ function vertexRefreshHandler(c, log) {
 const REFRESH_HANDLERS = {
   "gemini-cli": (c, log) => refreshGoogleToken(c.refreshToken, PROVIDERS["gemini-cli"].clientId, PROVIDERS["gemini-cli"].clientSecret, log),
   antigravity: (c, log) => refreshGoogleToken(c.refreshToken, PROVIDERS.antigravity.clientId, PROVIDERS.antigravity.clientSecret, log),
+  // DPoP-bound grant: the proof key lives in providerSpecificData.dpopJwk
+  "google-ai-plan": (c, log) => refreshGoogleAiPlanToken(c, log),
   claude: (c, log) => refreshClaudeOAuthToken(c.refreshToken, log),
   codex: (c, log) => refreshCodexToken(c.refreshToken, log),
+  chatgpt: (c, log) => refreshChatgptToken(c, log),
   iflow: (c, log) => refreshIflowToken(c.refreshToken, log),
   github: (c, log) => refreshGitHubToken(c.refreshToken, log),
   kiro: (c, log) => refreshKiroToken(c.refreshToken, c.providerSpecificData, log),
@@ -165,6 +173,9 @@ const REFRESH_HANDLERS = {
   "minimax-code": (c, log) => refreshMiniMaxCodeToken("minimax-code", c.refreshToken, log),
   "minimax-code-global": (c, log) => refreshMiniMaxCodeToken("minimax-code-global", c.refreshToken, log),
   nous: (c, log) => refreshNousToken(c.refreshToken, log),
+  // Go and Zen share the OpenCode Console device grant + token pair.
+  "opencode-go": (c, log) => refreshOpencodeToken(c.refreshToken, log),
+  "opencode-zen": (c, log) => refreshOpencodeToken(c.refreshToken, log),
   vertex: vertexRefreshHandler,
   "vertex-partner": vertexRefreshHandler
 };

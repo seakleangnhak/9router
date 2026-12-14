@@ -86,11 +86,12 @@ export async function handleStt(request) {
 
   // Credentialed — fallback loop
   const excludeConnectionIds = new Set();
+  const isXai = provider === "xai";
   let lastError = null;
   let lastStatus = null;
 
   while (true) {
-    let credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { requestProxyOptions });
+    let credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { requestProxyOptions, authType: isXai ? "apikey" : undefined });
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {
@@ -108,7 +109,7 @@ export async function handleStt(request) {
     try {
       const isCodex = provider === "codex";
       if (isCodex) credentials = await checkAndRefreshToken(provider, credentials);
-      const proxyOptions = requestProxyOptions || (isCodex
+      const proxyOptions = requestProxyOptions || (isCodex || isXai
         ? await resolveConnectionProxyConfig(credentials._connection?.providerSpecificData || credentials.providerSpecificData)
         : undefined);
       const args = { provider, model, formData, credentials, sttConfig: AI_PROVIDERS[provider]?.sttConfig, transport: modelTransport, signal: request.signal, proxyOptions };
@@ -133,6 +134,9 @@ export async function handleStt(request) {
     }
 
     if (result.keyProxyError) return result.response || errorResponse(HTTP_STATUS.BAD_GATEWAY, "API key proxy request failed");
+    if (isXai && [400, 413, 415, 422, 504].includes(result.status)) {
+      return result.response || errorResponse(result.status, result.error);
+    }
 
     const { shouldFallback } = await markAccountUnavailable(credentials.connectionId, result.status, result.error, provider, model);
     if (shouldFallback) {

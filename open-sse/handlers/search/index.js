@@ -66,6 +66,15 @@ function successResult(data) {
   return { success: true, data, response: jsonResponse(data, 200) };
 }
 
+/** Origin of the deployment-configured endpoint, which may legitimately be internal. */
+function configuredOrigin(providerConfig) {
+  try {
+    return [new URL(providerConfig.baseUrl).origin];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Run a single dedicated search provider attempt.
  * @returns {Promise<{success:boolean, status?:number, error?:string, data?:object}>}
@@ -111,18 +120,22 @@ async function tryDedicatedProvider({ provider, providerConfig, body, credential
   log?.info?.("SEARCH", `${provider.id} | "${params.query.slice(0, 80)}" | type=${params.searchType}`);
 
   try {
-    const resp = await fetchPublic(
-      url,
-      { ...init, headers: sanitizeHeaders(init.headers), signal: controller.signal },
-      { fetchImpl: getCredentialFetch(credentials), ...(provider.id === "langsearch" ? { maxRedirects: 0 } : {}) }
-    );
+    // The provider's own endpoint is admin-configured and may be internal
+    // (self-hosted SearXNG on loopback / a private Docker network). Client
+    // overrides and every redirect still go through the SSRF guard.
+    const resp = await fetchPublic(url, { ...init, headers: sanitizeHeaders(init.headers), signal: controller.signal }, {
+      fetchImpl: getCredentialFetch(credentials),
+      trustedOrigins: configuredOrigin(providerConfig),
+      maxRedirects: provider.id === "langsearch" ? 0 : providerConfig.maxRedirects,
+    });
     clearTimeout(timer);
     if (!resp.ok) {
       const errText = await resp.text().catch(() => "");
-      log?.error?.("SEARCH", `${provider.id} ${resp.status}: ${errText.slice(0, 200)}`);
+      const detail = (token ? errText.replaceAll(token, "[redacted]") : errText).slice(0, 200);
+      log?.error?.("SEARCH", `${provider.id} ${resp.status}: ${detail}`);
       const retryAfter = provider.id === "langsearch" && resp.status === 429 ? resp.headers.get("retry-after") : null;
       const reset = retryAfter == null ? NaN : /^\d+$/.test(retryAfter) ? Date.now() + Number(retryAfter) * 1000 : Date.parse(retryAfter);
-      return { success: false, status: resp.status, error: `${provider.id} returned ${resp.status}: ${errText.slice(0, 200)}`,
+      return { success: false, status: resp.status, error: `${provider.id} returned ${resp.status}: ${detail}`,
         ...(Number.isFinite(reset) && reset > Date.now() && reset <= 8640000000000000 ? { resetsAtMs: reset } : {}) };
     }
     const data = await resp.json();
@@ -158,8 +171,10 @@ async function tryDedicatedProvider({ provider, providerConfig, body, credential
     clearTimeout(timer);
     const isTimeout = err.name === "AbortError";
     const status = isTimeout ? 504 : 502;
-    log?.error?.("SEARCH", `${provider.id} ${isTimeout ? "timeout" : "error"}: ${err.message}`);
-    return { success: false, status, error: `${provider.id} ${isTimeout ? "timeout" : "error"}: ${err.message}`, keyProxyError: err.keyProxyError === true };
+    const detail = token ? err.message.replaceAll(token, "[redacted]") : err.message;
+    const error = `${provider.id} ${isTimeout ? "timeout" : "error"}: ${detail}`;
+    log?.error?.("SEARCH", error);
+    return { success: false, status, error, keyProxyError: err.keyProxyError === true };
   }
 }
 

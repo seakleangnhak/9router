@@ -95,10 +95,10 @@ describe("request timing propagation", () => {
       getProviderCredentials: async () => ({ connectionId: "test-connection", connectionName: "Test" }),
       clearAccountError: async () => {}, markAccountUnavailable: vi.fn(), extractApiKey: () => null, isValidApiKey: () => true,
     }));
-    vi.doMock(modules[1], () => ({ getSettings: async () => ({ requireApiKey: false }) }));
+    vi.doMock(modules[1], () => ({ getCustomModels: async () => [], getSettings: async () => ({ requireApiKey: false }) }));
     vi.doMock(modules[2], () => ({ getModelInfo: async () => ({ provider: "v1m", model: "rev-latest" }) }));
     vi.doMock(modules[3], () => ({ checkAndRefreshToken: async (_provider, credentials) => credentials }));
-    vi.doMock(modules[4], () => ({ handleSystemoneCore: async () => {
+    vi.doMock(modules[4], async (importOriginal) => ({ ...await importOriginal(), handleSystemoneCore: async () => {
       Date.now.mockReturnValue(4000);
       return { success: true, response: Response.json({}), usage: { prompt_tokens: 10, completion_tokens: 100 } };
     } }));

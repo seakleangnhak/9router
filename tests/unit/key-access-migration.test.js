@@ -52,7 +52,7 @@ describe("apiKeys access columns: upgrade from the previous schema", () => {
     const { db, adapter } = await boot();
 
     const cols = adapter.all(`PRAGMA table_info(apiKeys)`).map((c) => c.name);
-    expect(cols).toEqual(expect.arrayContaining(["accessRestricted", "accessAllow", "proxyPoolId"]));
+    expect(cols).toEqual(expect.arrayContaining(["accessRestricted", "accessAllow", "proxyPoolId", "note", "limitType", "limitValue", "limitReset", "expiresAt"]));
 
     const keys = await db.getApiKeys();
     expect(keys.map((k) => [k.id, k.name, k.isActive, k.access])).toEqual([
@@ -64,6 +64,7 @@ describe("apiKeys access columns: upgrade from the previous schema", () => {
     expect(keys.every((key) => key.proxyPoolId === null)).toBe(true);
 
     // The schema bump took the pre-change safety backup.
+    const { SCHEMA_VERSION } = await import("@/lib/db/schema.js");
     const backups = fs.readdirSync(path.join(tempDir, "db", "backups"));
     expect(backups.some((d) => d.startsWith(`schema-1-to-${SCHEMA_VERSION}`))).toBe(true);
   });

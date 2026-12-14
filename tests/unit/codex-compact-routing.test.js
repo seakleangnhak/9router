@@ -17,7 +17,7 @@ describe("Codex compact routing", () => {
     await executor.execute({ model, stream: true, credentials, body: { ...request }, onForwardedTier });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(responsesUrl);
-    expect(init.headers["x-openai-internal-codex-responses-lite"]).toBe("true");
+    expect(init.headers["x-openai-internal-codex-responses-lite"]).toBe(model === "gpt-6.2-sol" ? "true" : undefined);
     expect(JSON.parse(init.body)).toMatchObject({ model, service_tier: "ultrafast", reasoning: { effort: "ultra" } });
 
     await executor.execute({ model, stream: false, credentials, body: { ...request, _compact: true }, onForwardedTier });

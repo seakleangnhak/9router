@@ -5,8 +5,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getPricingForModel, calculateCostFromTokens, formatCost } from "../../open-sse/providers/pricing.js";
 
 const cases = [
-  ["gpt-6.2-astra", 8, 0.4, 10, 40],
-  ["gpt-6.2-sol", 2, 0.1, 2.5, 10],
+  ["gpt-6.2-astra", 8, 0.4, 10, 40, { threshold: 272000, input: 16, output: 60, cached: 0.8, reasoning: 60, cache_creation: 20 }],
+  ["gpt-6.2-sol", 2, 0.1, 2.5, 10, { threshold: 272000, input: 4, output: 15, cached: 0.2, reasoning: 15, cache_creation: 5 }],
   ["gpt-6-astra(medium)", 10, 1, 12.5, 50],
   ["gpt-6-luna", 0.1, 0.01, 0.125, 0.5],
   ["gpt-6-sol(medium)", 2, 0.2, 2.5, 10],
@@ -34,8 +34,9 @@ afterAll(() => {
 });
 
 describe("GPT-6 pricing", () => {
-  it.each(cases)("calculates and persists %s cost with cache reads/writes", async (model, input, cached, creation, output) => {
+  it.each(cases)("calculates and persists %s cost with cache reads/writes", async (model, input, cached, creation, output, longContext) => {
     const pricing = { input, cached, cache_creation: creation, output, reasoning: output };
+    if (longContext) pricing.long_context = longContext;
     const tokens = { prompt_tokens: 10000, cached_tokens: 6000, cache_creation_input_tokens: 1000, completion_tokens: 2000 };
     const expected = (3000 * input + 6000 * cached + 1000 * creation + 2000 * output) / 1_000_000;
     expect(getPricingForModel("codex", model)).toEqual(pricing);

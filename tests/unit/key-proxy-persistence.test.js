@@ -100,6 +100,22 @@ describe("per-key proxy persistence and management", () => {
     expect((await created.json()).proxyPoolId).toBe(pool.id);
   });
 
+  it("keeps key limits and expiry alongside proxy and Fast mode through edits and backup restore", async () => {
+    const policy = {
+      proxyPoolId: pool.id, fastMode: "force", expiresAt: "2035-01-01T00:00:00.000Z",
+      limit: { type: "tokens", value: 1000, reset: "daily" },
+    };
+    const created = await createKey(request({ name: "Bound", ...policy }));
+    expect(created.status).toBe(201);
+    const { id } = await created.json();
+    const changes = { name: "Renamed", note: "Testing" };
+    expect((await updateKey(request(changes), params(id))).status).toBe(200);
+    const snapshot = await db.exportDb();
+    expect(snapshot.apiKeys[0]).toMatchObject({ ...policy, ...changes });
+    await db.importDb(snapshot);
+    expect(await db.getApiKeyById(id)).toMatchObject({ ...policy, ...changes });
+  });
+
   it("round-trips bindings in backups and restores old backups as inherited", async () => {
     const key = await db.createApiKey("Backup", "fixture", false, "force", pool.id);
     const snapshot = await db.exportDb();

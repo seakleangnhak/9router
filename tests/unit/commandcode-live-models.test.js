@@ -61,6 +61,8 @@ beforeEach(() => {
   // globalThis.fetch at import time, so a stub installed before would be replaced.
   network.fetch.mockImplementation(async (url, options) => {
     const href = String(url);
+    // The gateway also lists the public OpenCode catalog independently.
+    if (href === "https://opencode.ai/zen/v1/models") return Response.json({ data: [] });
     stub.calls.push({ url: href, headers: options?.headers || {}, dispatcher: options?.dispatcher });
     if (href !== CATALOG_URL) return new Response("unexpected url", { status: 404 });
     if (stub.mode === "error") return new Response("boom", { status: 500 });

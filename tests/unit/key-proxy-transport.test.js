@@ -108,7 +108,7 @@ describe("API key proxy transport", () => {
     });
     expect(result.success).toBe(true);
     assertProxyCalls(1);
-    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body).inputs).toBe("AQID");
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body).image_url).toBe("data:image/png;base64,AQID");
   });
 
   it("retains SSRF redirect validation on search", async () => {
@@ -135,6 +135,21 @@ describe("API key proxy transport", () => {
     expect((await handleSttCore({ provider: "openai", model: "whisper-1", formData, sttConfig: { format: "openai", baseUrl: "https://api.openai.com/v1/audio/transcriptions" }, credentials: credentials() })).success).toBe(true);
     expect((await handleVideoProxyCore({ provider: "xai", action: "generations", rawBody: JSON.stringify({ prompt: "test" }), credentials: credentials() })).success).toBe(true);
     assertProxyCalls(3);
+  });
+
+  it("keeps xAI speech and transcription on the key proxy over the account proxy", async () => {
+    mocks.fetch.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]))).mockResolvedValueOnce(json({ text: "hello" }));
+    const args = { provider: "xai", credentials: credentials() };
+    const speech = await handleTtsCore({ ...args, model: "grok-tts", input: "hello" });
+    expect(speech.success).toBe(true);
+    const formData = new FormData();
+    formData.set("file", new Blob(["audio"], { type: "audio/wav" }), "audio.wav");
+    const transcription = await handleSttCore({
+      ...args, model: "grok-voice-transcribe-2.0", formData, proxyOptions: proxy("account"),
+      sttConfig: { format: "xai-stt", baseUrl: "https://api.x.ai/v1/stt" },
+    });
+    expect(transcription.success).toBe(true);
+    assertProxyCalls(2);
   });
 
   it("tags transport failures without misclassifying provider rate limits", async () => {
