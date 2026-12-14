@@ -56,15 +56,8 @@ RUN --mount=type=cache,target=/root/.npm \
       --fetch-timeout=300000 \
       wreq-js playwright-core
 
-FROM ${NODE_IMAGE} AS runner
-ARG ALPINE_MIRROR
+FROM base AS runtime
 ARG NPM_REGISTRY
-ARG APP_VERSION
-WORKDIR /app
-
-RUN if [ "$ALPINE_MIRROR" != "dl-cdn.alpinelinux.org" ]; then \
-      sed -i "s|dl-cdn.alpinelinux.org|${ALPINE_MIRROR}|g" /etc/apk/repositories; \
-    fi
 
 # ponytail: isolate patched dependency trees until npm bundles fixed releases.
 RUN npm install --global --registry="${NPM_REGISTRY}" --ignore-scripts --no-audit --no-fund npm@11.21.3 && \
@@ -81,6 +74,20 @@ RUN npm install --global --registry="${NPM_REGISTRY}" --ignore-scripts --no-audi
 
 # npm 11 still consumes Node streams. tar 8 exposes Web Streams instead.
 COPY scripts/npm-tar-compat.cjs /usr/local/lib/node_modules/npm/node_modules/tar/index.js
+
+# Upgrade the affected Alpine packages without upgrading the entire distribution.
+RUN apk add --no-cache --upgrade \
+    'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' \
+    'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'zlib>=1.4-r0' su-exec ffmpeg && \
+  printf '#!/bin/sh\nchown -R node:node /app/data /app/data-home 2>/dev/null\nexec su-exec node "$@"\n' > /entrypoint.sh && \
+  chmod +x /entrypoint.sh
+
+# Start with the patched filesystem so npm's original glob and minimatch
+# directories are absent from every layer of the published image.
+FROM scratch AS runner
+COPY --from=runtime / /
+WORKDIR /app
+ARG APP_VERSION
 
 LABEL org.opencontainers.image.title="9router" \
       org.opencontainers.image.version="${APP_VERSION}"
@@ -109,13 +116,6 @@ COPY --from=builder --chown=node:node /opt/lazy-runtime/node_modules/. ./node_mo
 
 RUN mkdir -p /app/data /app/data-home && chown node:node /app/data /app/data-home && \
   ln -sf /app/data-home /root/.9router 2>/dev/null || true
-
-# Upgrade the affected Alpine packages without upgrading the entire distribution.
-RUN apk add --no-cache --upgrade \
-    'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' \
-    'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'zlib>=1.4-r0' su-exec ffmpeg && \
-  printf '#!/bin/sh\nchown -R node:node /app/data /app/data-home 2>/dev/null\nexec su-exec node "$@"\n' > /entrypoint.sh && \
-  chmod +x /entrypoint.sh
 
 EXPOSE 20128
 
