@@ -7,21 +7,44 @@ import { join } from "node:path";
 
 const npmRoot = "/usr/local/lib/node_modules/npm";
 const npmRequire = createRequire(join(npmRoot, "package.json"));
+const appRequire = createRequire("/app/package.json");
 const semver = npmRequire("semver");
 const versions = {};
-for (const [name, minimum] of Object.entries({ "ip-address": "10.7.4", undici: "6.29.1", glob: "14.0.2", minimatch: "11.0.1" })) {
-  versions[name] = npmRequire(`${name}/package.json`).version;
+const minimumVersions = {
+  "ip-address": "10.7.4",
+  undici: "6.29.1",
+  glob: "14.0.6",
+  minimatch: "11.0.8",
+  "source-map-js": "1.2.2",
+};
+for (const [name, minimum] of Object.entries(minimumVersions)) {
+  const load = name === "source-map-js" ? appRequire : npmRequire;
+  versions[name] = load(`${name}/package.json`).version;
   assert(semver.gte(versions[name], minimum), `${name} ${versions[name]} is below ${minimum}`);
 }
+// npm loads tar through a private adapter. Check the implementation behind it.
+versions.tar = npmRequire("/opt/npm-security-fix/node_modules/tar/package.json").version;
+assert(semver.gte(versions.tar, "8.0.2"), `tar ${versions.tar} is below 8.0.2`);
 assert.equal(createRequire(npmRequire.resolve("glob"))("minimatch/package.json").version, versions.minimatch);
-const zlibPackage = readFileSync("/lib/apk/db/installed", "utf8").split("\n\n").find((entry) => /^P:zlib$/m.test(entry));
-versions.zlib = zlibPackage?.match(/^V:(.+)$/m)?.[1];
-assert(versions.zlib, "Installed zlib package missing");
+const alpineMinimums = {
+  busybox: "1.37.0-r32",
+  "busybox-binsh": "1.37.0-r32",
+  ssl_client: "1.37.0-r32",
+  libcrypto3: "3.5.10-r0",
+  libssl3: "3.5.10-r0",
+  zlib: "1.4-r0",
+};
 const path = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-const comparison = execFileSync("apk", ["version", "-t", versions.zlib, "1.4-r0"], {
-  env: { PATH: path }, encoding: "utf8", timeout: 10000,
-}).trim();
-assert(["=", ">"].includes(comparison), `zlib ${versions.zlib} is below 1.4-r0`);
+const packages = readFileSync("/lib/apk/db/installed", "utf8").split("\n\n");
+for (const [name, minimum] of Object.entries(alpineMinimums)) {
+  const entry = packages.find((item) => item.match(/^P:(.+)$/m)?.[1] === name);
+  versions[name] = entry?.match(/^V:(.+)$/m)?.[1];
+  assert(versions[name], `Installed ${name} package missing`);
+  const comparison = execFileSync("apk", ["version", "-t", versions[name], minimum], {
+    env: { PATH: path }, encoding: "utf8", timeout: 10000,
+  }).trim();
+  assert(["=", ">"].includes(comparison), `${name} ${versions[name]} is below ${minimum}`);
+}
 
 const scratch = mkdtempSync(join(tmpdir(), "9router-runtime-security-"));
 try {
@@ -54,6 +77,9 @@ try {
   assert.equal(readFileSync(join(installed, "keep.txt"), "utf8"), "fixture content\n");
   assert.equal(JSON.parse(readFileSync(join(installed, "package.json"), "utf8")).version, "1.0.0");
   assert(!existsSync(join(installed, "exclude.log")));
+  writeFileSync(join(fixture, "keep.txt"), "updated content\n");
+  const diff = npm(consumer, ["diff", "--offline", "--no-color", `--diff=${installed}`, `--diff=${fixture}`]);
+  assert(diff.includes("-fixture content") && diff.includes("+updated content"), "npm diff lost archive contents");
   console.log(`Runtime security smoke passed: ${JSON.stringify(versions)}`);
 } finally {
   rmSync(scratch, { recursive: true, force: true });

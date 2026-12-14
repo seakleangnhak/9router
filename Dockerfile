@@ -67,17 +67,20 @@ RUN if [ "$ALPINE_MIRROR" != "dl-cdn.alpinelinux.org" ]; then \
     fi
 
 # ponytail: isolate patched dependency trees until npm bundles fixed releases.
-RUN npm install --global --registry="${NPM_REGISTRY}" --ignore-scripts --no-audit --no-fund npm@11.21.1 && \
+RUN npm install --global --registry="${NPM_REGISTRY}" --ignore-scripts --no-audit --no-fund npm@11.21.3 && \
     npm install --prefix /opt/npm-security-fix --no-save \
       --registry="${NPM_REGISTRY}" --ignore-scripts --no-audit --no-fund \
-      ip-address@10.7.4 undici@6.29.1 glob@14.0.4 minimatch@11.0.5 && \
-    for package in ip-address undici glob minimatch; do \
+      glob@14.0.9 minimatch@11.0.13 tar@8.1.8 && \
+    npm cache clean --force && \
+    rm -rf /usr/local/lib/node_modules/npm/node_modules/tar && \
+    for package in glob minimatch; do \
       packageDir="/usr/local/lib/node_modules/npm/node_modules/$package"; \
       rm -rf "$packageDir" && \
-      cp -R "/opt/npm-security-fix/node_modules/$package" "$packageDir" && \
-      ln -s /opt/npm-security-fix/node_modules "$packageDir/node_modules" || exit 1; \
-    done && \
-    npm cache clean --force
+      ln -s "/opt/npm-security-fix/node_modules/$package" "$packageDir" || exit 1; \
+    done
+
+# npm 11 still consumes Node streams. tar 8 exposes Web Streams instead.
+COPY scripts/npm-tar-compat.cjs /usr/local/lib/node_modules/npm/node_modules/tar/index.js
 
 LABEL org.opencontainers.image.title="9router" \
       org.opencontainers.image.version="${APP_VERSION}"
@@ -107,9 +110,10 @@ COPY --from=builder --chown=node:node /opt/lazy-runtime/node_modules/. ./node_mo
 RUN mkdir -p /app/data /app/data-home && chown node:node /app/data /app/data-home && \
   ln -sf /app/data-home /root/.9router 2>/dev/null || true
 
-# Avoid a full distribution upgrade in the runtime image. It makes builds less
-# reproducible and is unrelated to installing the runtime entrypoint helper.
-RUN apk add --no-cache 'zlib>=1.4-r0' su-exec ffmpeg && \
+# Upgrade the affected Alpine packages without upgrading the entire distribution.
+RUN apk add --no-cache --upgrade \
+    'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' \
+    'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'zlib>=1.4-r0' su-exec ffmpeg && \
   printf '#!/bin/sh\nchown -R node:node /app/data /app/data-home 2>/dev/null\nexec su-exec node "$@"\n' > /entrypoint.sh && \
   chmod +x /entrypoint.sh
 
